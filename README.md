@@ -54,7 +54,12 @@ anonymized cast-cluster statistics (48 clusters representing 733 casts,
 derived from 2,905 classified casts across 5 sampled series, 4,001 casts
 in total) as a small excerpt to demonstrate the project. The full build
 should aggregate across more series and load GRID data from the official
-starter repository rather than bundling it.
+starter repository rather than bundling it. These aggregated statistics are
+included solely as the small excerpt reasonably necessary to demonstrate
+the project (Section 4(b) of the data license in the
+[starter repository](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter));
+cluster means over spatial bins cannot reconstruct any individual cast,
+player, or match record.
 
 The map is an original schematic, not a recreation of any game map. No
 Riot, Cloud9, or JetBrains logos or assets are used. VALORANT is a
