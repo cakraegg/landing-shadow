@@ -1,0 +1,28 @@
+:root { color-scheme: dark; --bg:#0b1220; --card:#111c30; --line:#26365c; --text:#e2e8f0; --muted:#94a3b8; --cyan:#22d3ee; --amber:#fbbf24; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+header { padding:20px 24px 4px; max-width:1280px; margin:0 auto; }
+h1 { margin:0; font-size:34px; letter-spacing:.5px; }
+.tagline { color:var(--muted); font-size:17px; max-width:820px; }
+.tagline b { color:var(--cyan); }
+main { display:grid; grid-template-columns: minmax(0,1.9fr) minmax(300px,1fr); gap:16px; padding:16px 24px; max-width:1280px; margin:0 auto; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.map-card, .panel { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; }
+.toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px; font-size:14px; color:var(--muted); }
+.toolbar select, .toolbar button { background:#0f172a; color:var(--text); border:1px solid var(--line); border-radius:9px; padding:7px 10px; font-size:14px; cursor:pointer; }
+.toolbar button:hover { border-color:var(--cyan); }
+#map { width:100%; height:auto; display:block; border-radius:12px; background:#0d1626; cursor:crosshair; touch-action:manipulation; }
+.hint, .note { color:var(--muted); font-size:13.5px; line-height:1.5; }
+aside { display:grid; gap:16px; align-content:start; }
+.panel h2 { margin:2px 0 10px; font-size:18px; }
+.panel ul { margin:0; padding-left:18px; line-height:1.55; color:#cbd5e1; font-size:14.5px; }
+.score { font-size:52px; font-weight:800; line-height:1; }
+.verdict { font-size:19px; font-weight:700; margin:4px 0 10px; }
+.safe { color:#4ade80; } .cautious { color:#a3e635; } .risky { color:var(--amber); } .caught { color:#f87171; }
+table { border-collapse:collapse; width:100%; font-size:14px; }
+td { padding:5px 0; border-top:1px solid var(--line); vertical-align:top; }
+td:first-child { color:var(--muted); padding-right:10px; }
+footer { max-width:1280px; margin:0 auto; padding:0 24px 26px; color:var(--muted); font-size:13px; line-height:1.55; }
+.cluster-dot { cursor:pointer; }
+.cluster-dot:hover circle.core { stroke:#fff; stroke-width:2.5; }
+</style>

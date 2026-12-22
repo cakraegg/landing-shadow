@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landing Shadow — where utility probably landed</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Landing Shadow</h1>
+  <p class="tagline">GRID tells you where utility was <b>cast</b>. We show you where it <b>probably landed</b> — and whether your clear route survives it.</p>
+</header>
+
+<main>
+  <section class="map-card">
+    <div class="toolbar">
+      <label>Ability class
+        <select id="classFilter">
+          <option value="all">All classes</option>
+        </select>
+      </label>
+      <label>Uncertainty
+        <input id="uncertainty" type="range" min="60" max="170" value="100">
+        <span id="uncertaintyVal">100%</span>
+      </label>
+      <button id="presetStraight" type="button">Preset: straight clear</button>
+      <button id="presetFlank" type="button">Preset: flank clear</button>
+      <button id="undoRoute" type="button">Undo point</button>
+      <button id="clearRoute" type="button">Clear route</button>
+    </div>
+    <svg id="map" viewBox="0 0 1000 760" role="img" aria-label="Schematic map with cast clusters, landing probability cone, and your clear route"></svg>
+    <p class="hint">Click a glowing cast cluster to see its landing shadow. Then click on the map to draw your clear route, point by point. Schematic original map — not a game asset, not to scale.</p>
+  </section>
+
+  <aside>
+    <section class="panel" id="shadowPanel">
+      <h2>Landing shadow</h2>
+      <div id="shadowBody">Select a cast cluster.</div>
+    </section>
+    <section class="panel" id="riskPanel">
+      <h2>Route risk</h2>
+      <div id="riskBody">Draw a route across the map.</div>
+    </section>
+    <section class="panel">
+      <h2>Methodology</h2>
+      <ul>
+        <li><b>Known:</b> cast position (3D), aim direction, caster velocity, ability, timing — from GRID feed + ability supplement.</li>
+        <li><b>Unknown:</b> landing location. No feed records it.</li>
+        <li><b>Inference:</b> per-class throw/placement prior (range + cone angle), stretched by aim pitch. Rendered as a probability cone with explicit uncertainty — never a fake exact point.</li>
+        <li><b>Route score:</b> share of route inside the cone, closest approach to inferred landing centre, and evidence count behind the cluster.</li>
+        <li><b>Validation path:</b> repeated casts cluster tightly; damage events in GRID can later fit per-ability throw models. This MVP does not claim ground-truth accuracy.</li>
+      </ul>
+      <p id="sampleNote" class="note"></p>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  <p>Hackathon prototype. Match data: GRID via the official Sky's The Limit 2026 starter repository, used under its proprietary hackathon data license. This demo bundles only aggregated, anonymized cast clusters — no raw GRID records. Not affiliated with or endorsed by Riot Games, Cloud9, or JetBrains.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
