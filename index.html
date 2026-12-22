@@ -10,11 +10,17 @@
 <header>
   <h1>Landing Shadow</h1>
   <p class="tagline">GRID tells you where utility was <b>cast</b>. We show you where it <b>probably landed</b> — and whether your clear route survives it.</p>
-  <p class="objective"><b>Round objective:</b> clear the site — pick a cast cluster, read its landing shadow, then draw a clear route that survives the inferred landing zone without crossing a wall. This is a tactical coach prototype, not a score game: there is no timer and no points, only route quality.</p>
+  <p class="objective"><b>Round objective:</b> pick a cast cluster, read its landing shadow, then draw a clear route from <b>spawn</b> to <b>site A</b> inside the walkable corridors that survives the inferred landing zone. A tactical coach prototype with tiered risk missions (levels, points, display-only round timer) — not an avatar game.</p>
 </header>
 
 <main>
   <section class="map-card">
+    <div id="tutorial" class="tutorial">
+      <b>How to use:</b> 1) <b>Select cluster</b> — click a cast cluster to see where its utility probably landed.
+      2) <b>Draw route</b> — click the map to draw your clear route; it always starts at spawn, and clicks always add points (clusters never steal them).
+      3) Reach <b>site A</b> inside the corridors with risk under your level threshold.
+      <button id="tutorialClose" type="button">Got it</button>
+    </div>
     <div class="toolbar">
       <div class="mode-toggle" role="group" aria-label="Interaction mode">
         <button id="modeSelect" type="button" aria-pressed="true">Select cluster</button>
@@ -34,9 +40,13 @@
       <button id="presetFlank" type="button">Preset: flank clear</button>
       <button id="undoRoute" type="button">Undo point</button>
       <button id="clearRoute" type="button">Clear route</button>
+      <button id="playRoute" type="button">▶ Walk route</button>
+      <button id="soundToggle" type="button" aria-pressed="false">Sound: off</button>
+      <span id="roundTimer" class="mode-status">Round 0:00</span>
     </div>
+    <p id="filterNotice" class="filter-notice" role="status"></p>
     <svg id="map" viewBox="0 0 1000 760" role="img" aria-label="Schematic map with cast clusters, landing probability cone, and your clear route"></svg>
-    <p class="hint">Two modes, no click conflicts: <b>Select cluster</b> picks a cast cluster (it always renders on top); <b>Draw route</b> adds route points. Each segment is judged on its own; a segment crossing a wall is flagged invalid. Schematic original map — not a game asset, not to scale.</p>
+    <p class="hint">Two modes, no click conflicts: <b>Select cluster</b> picks a cast cluster (it always renders on top); <b>Draw route</b> always adds route points, even clicking exactly on a cluster, and the route always starts at spawn. Presets also run spawn → site A. Each segment is judged on its own; crossing a wall or leaving the walkable corridors is flagged invalid. Schematic original map — not a game asset, not to scale.</p>
     <div class="legend" aria-label="Map legend">
       <span><i class="sw cone"></i>Landing probability cone</span>
       <span><i class="sw cluster"></i>Cast cluster (size = cast count)</span>
@@ -46,7 +56,9 @@
       <span><i class="sw seg-caution"></i>Segment caution</span>
       <span><i class="sw seg-danger"></i>Segment danger</span>
       <span><i class="sw seg-wall"></i>Segment crosses wall</span>
-      <span><i class="sw site"></i>Site A (mission target)</span>
+      <span><i class="sw seg-outside"></i>Segment outside corridors</span>
+      <span><i class="sw corridor"></i>Walkable corridor</span>
+      <span><i class="sw site"></i>Spawn / Site A (mission)</span>
     </div>
   </section>
 
@@ -65,22 +77,17 @@
     </section>
     <section class="panel">
       <h2>How the score works</h2>
-      <ul>
-        <li><b>42%</b> — cone exposure: share of the route inside the landing cone, square-rooted so partial exposure still counts.</li>
-        <li><b>36%</b> — landing heat: a Gaussian falloff around the inferred landing centre; skirting the shadow earns a middle score, not zero.</li>
-        <li><b>14%</b> — closest approach to the inferred landing centre (softened curve).</li>
-        <li><b>8%</b> — evidence: cluster cast count, counted only when the route is actually exposed.</li>
-        <li><b>Wall rule:</b> any segment crossing a wall makes the route invalid, whatever the number says. Uncertainty widens the cone via the slider, which raises exposure.</li>
-      </ul>
+      <ul id="formulaList"></ul>
     </section>
     <section class="panel">
       <h2>Methodology</h2>
       <ul>
-        <li><b>Known:</b> cast position (3D), aim direction, caster velocity, ability, timing — from GRID feed + ability supplement.</li>
+        <li><b>GRID data (real):</b> cast position (3D), aim direction, caster velocity, ability, timing — from GRID feed + ability supplement, aggregated into anonymized clusters.</li>
         <li><b>Unknown:</b> landing location. No feed records it.</li>
-        <li><b>Inference:</b> per-class throw/placement prior (range + cone angle), stretched by aim pitch. Rendered as a probability cone with explicit uncertainty — never a fake exact point.</li>
+        <li><b>Model inference:</b> the landing cone is inferred, not observed.</li>
+        <li><b>Assumed priors:</b> per-class throw/placement range + cone angle are hand-set starting points, stretched by aim pitch — not fitted throw models yet. Rendered as a probability cone with explicit uncertainty, clipped at the map edge when it projects past it — never a fake exact point.</li>
         <li><b>Route score:</b> graded, not binary — share of route inside the cone, a heat falloff around the inferred landing centre, closest approach, and evidence count. Every segment is also judged individually (safe / caution / danger).</li>
-        <li><b>Wall check:</b> schematic blocks are explicit geometry; a manual segment crossing one is flagged invalid and never scored as safe. Preset routes detour around walls automatically.</li>
+        <li><b>Walkable check:</b> schematic corridors and wall blocks are explicit geometry; a manual segment crossing a wall or leaving the corridors is flagged invalid and never scored as safe. Routes must start at spawn; preset routes pathfind spawn → site A inside the corridors.</li>
         <li><b>Validation path:</b> repeated casts cluster tightly; damage events in GRID can later fit per-ability throw models. This MVP does not claim ground-truth accuracy.</li>
       </ul>
       <p id="sampleNote" class="note"></p>

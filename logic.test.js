@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { landingCone, pointInPolygon, sampleRoute, routeRisk, analyzeSegments, segmentCrossesWall, segmentIntersectsRect, detourRoute, presetRoutes, missionStatus, SITE_A, WALLS, CLASS_MODELS } from './logic.js';
+import { landingCone, pointInPolygon, sampleRoute, routeRisk, analyzeSegments, segmentCrossesWall, segmentIntersectsRect, detourRoute, presetRoutes, missionStatus, resolveMapClick, filterSelection, segmentWalkable, pointWalkable, SPAWN, SITE_A, WALLS, CLASS_MODELS, LEVELS, MAP_BOUNDS } from './logic.js';
 import { CLUSTERS, SAMPLE } from './data.js';
 
 const trap = { id: 't', cls: 'trap', count: 12, x: 0.3, y: 0.5, aimX: 1, aimY: 0, pitch: 0, spreadM: 3, side: 'defender' };
@@ -129,16 +129,92 @@ test('straight preset stays far riskier than flank for the largest cluster', () 
 });
 
 test('round mission: reach site A walkable and under threshold', () => {
-  const done = missionStatus([{x:0.5,y:0.3}, SITE_A], { score: 10, crossesWall: false });
+  const done = missionStatus([SPAWN, {x:0.5,y:0.3}, SITE_A], { score: 10, invalid: false, length: 1.4 });
   assert.equal(done.accomplished, true);
-  const risky = missionStatus([{x:0.5,y:0.3}, SITE_A], { score: 60, crossesWall: false });
+  const risky = missionStatus([SPAWN, SITE_A], { score: 60, invalid: false, length: 1.4 });
   assert.equal(risky.accomplished, false);
   assert.equal(risky.reachesSite, true);
   assert.equal(risky.underThreshold, false);
-  const walled = missionStatus([{x:0.5,y:0.3}, SITE_A], { score: 0, crossesWall: true });
+  const walled = missionStatus([SPAWN, SITE_A], { score: 0, invalid: true, length: 1.4 });
   assert.equal(walled.accomplished, false);
   assert.equal(walled.walkable, false);
-  const short = missionStatus([{x:0.5,y:0.3}], { score: 0, crossesWall: false });
+  const short = missionStatus([SPAWN], { score: 0, invalid: false, length: 0 });
   assert.equal(short.reachesSite, false);
-  assert.equal(missionStatus([], { score: null, crossesWall: false }).accomplished, false);
+  assert.equal(missionStatus([], { score: null, invalid: false, length: 0 }).accomplished, false);
+});
+
+test('draw mode click on a cluster adds a point, never selects (no click conflicts)', () => {
+  const largest = CLUSTERS[0];
+  const onCluster = { x: largest.x, y: largest.y };
+  assert.deepEqual(resolveMapClick('draw', onCluster, CLUSTERS), { action: 'add-point', point: onCluster });
+  assert.equal(resolveMapClick('select', onCluster, CLUSTERS).action, 'select-cluster');
+  assert.equal(resolveMapClick('select', onCluster, CLUSTERS).cluster, largest);
+  assert.equal(resolveMapClick('select', { x: 0.02, y: 0.02 }, CLUSTERS).action, 'none');
+  assert.equal(resolveMapClick('draw', { x: 0.02, y: 0.02 }, CLUSTERS).action, 'add-point');
+});
+
+test('presets start at spawn, end at site A, walkable for all clusters', () => {
+  for (const c of CLUSTERS) {
+    const { straight, flank } = presetRoutes(c);
+    for (const preset of [straight, flank]) {
+      assert.deepEqual(preset[0], SPAWN, `${c.id} preset must start at spawn`);
+      assert.deepEqual(preset[preset.length - 1], SITE_A, `${c.id} preset must end at site A`);
+      for (let i = 1; i < preset.length; i++) {
+        assert.equal(segmentWalkable(preset[i - 1], preset[i]), true,
+          `${c.id} preset segment ${i} leaves walkable corridors or crosses a wall`);
+      }
+      assert.equal(routeRisk(preset, landingCone(c), c).invalid, false, `${c.id} preset invalid`);
+    }
+  }
+});
+
+test('route not starting at spawn cannot accomplish the mission', () => {
+  const noSpawn = missionStatus([{ x: 0.5, y: 0.3 }, SITE_A], { score: 1, invalid: false, length: 1 });
+  assert.equal(noSpawn.startsAtSpawn, false);
+  assert.equal(noSpawn.accomplished, false);
+});
+
+test('segment outside walkable corridors is invalid, never safe', () => {
+  const cone = landingCone(trap);
+  // North-east corner: far from every corridor centreline.
+  assert.equal(pointWalkable({ x: 0.95, y: 0.05 }), false);
+  const outside = routeRisk([{ x: 0.90, y: 0.05 }, { x: 0.97, y: 0.12 }], cone, trap);
+  assert.equal(outside.outsideWalkable, true);
+  assert.equal(outside.invalid, true);
+  assert.match(outside.verdict, /Invalid/);
+  assert.equal(outside.segments[0].level, 'outside');
+});
+
+test('filter never silently swaps the selected cluster', () => {
+  const sel = CLUSTERS[0]; // recon
+  const kept = filterSelection(sel, 'smoke');
+  assert.equal(kept.selected, sel);
+  assert.equal(kept.filteredOut, true);
+  assert.equal(filterSelection(sel, 'recon').filteredOut, false);
+  assert.equal(filterSelection(sel, 'all').filteredOut, false);
+});
+
+test('mission levels tighten the threshold and award points', () => {
+  const route = [SPAWN, SITE_A];
+  const risk = { score: 10, invalid: false, length: 1.4 };
+  assert.equal(missionStatus(route, risk, 1).accomplished, true);
+  assert.equal(missionStatus(route, risk, 2).accomplished, true);
+  assert.equal(missionStatus(route, risk, 3).accomplished, false);
+  assert.deepEqual(LEVELS.map((l) => l.riskThreshold), [25, 15, 8]);
+  assert.ok(missionStatus(route, risk, 1).points > 0);
+  assert.equal(missionStatus(route, { score: 60, invalid: false, length: 1.4 }, 1).points, 0);
+});
+
+test('landing cone centre and polygon stay inside map bounds for all clusters', () => {
+  for (const c of CLUSTERS) {
+    for (const u of [0.6, 1, 1.7]) {
+      const cone = landingCone(c, u);
+      assert.ok(cone.center.x >= MAP_BOUNDS.min && cone.center.x <= MAP_BOUNDS.max, `${c.id} centre x`);
+      assert.ok(cone.center.y >= MAP_BOUNDS.min && cone.center.y <= MAP_BOUNDS.max, `${c.id} centre y`);
+      for (const pt of cone.points) {
+        assert.ok(pt.x >= MAP_BOUNDS.min && pt.x <= MAP_BOUNDS.max, `${c.id} polygon x`);
+        assert.ok(pt.y >= MAP_BOUNDS.min && pt.y <= MAP_BOUNDS.max, `${c.id} polygon y`);
+      }
+    }
+  }
 });
