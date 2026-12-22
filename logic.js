@@ -24,6 +24,117 @@ export const CLASS_MODELS = {
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 /**
+ * Schematic map walls/blocks, in normalized map space (0..1, y down).
+ * Single source of truth: app.js draws exactly these rectangles, and
+ * route validation tests segments against them. Original schematic
+ * geometry — not a recreation of any game map.
+ */
+export const WALLS = [
+  { x: 0.180, y: 0.395, w: 0.120, h: 0.084 },
+  { x: 0.620, y: 0.158, w: 0.150, h: 0.092 },
+  { x: 0.250, y: 0.711, w: 0.140, h: 0.079 },
+  { x: 0.640, y: 0.658, w: 0.120, h: 0.111 },
+  { x: 0.430, y: 0.395, w: 0.090, h: 0.118 },
+];
+
+const pointInRect = (p, r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+
+function segmentsIntersect(a, b, c, d) {
+  const orient = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
+  return o1 !== o2 && o3 !== o4;
+}
+
+/** True when segment a-b passes through the interior of a wall rectangle. */
+export function segmentIntersectsRect(a, b, r) {
+  if (pointInRect(a, r) || pointInRect(b, r)) return true;
+  const corners = [
+    { x: r.x, y: r.y }, { x: r.x + r.w, y: r.y },
+    { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h },
+  ];
+  return corners.some((c, i) => segmentsIntersect(a, b, c, corners[(i + 1) % 4]));
+}
+
+/** First wall a segment crosses, or null when the segment is walkable. */
+export function segmentCrossesWall(a, b, walls = WALLS) {
+  return walls.find((w) => segmentIntersectsRect(a, b, w)) ?? null;
+}
+
+/**
+ * Insert detour waypoints so no segment crosses a wall. Used by the
+ * preset routes: a preset must always be a walkable route. Manual
+ * routes are NOT auto-fixed — they are flagged instead, so the coach
+ * sees exactly which segment is invalid.
+ */
+export function detourRoute(route, walls = WALLS, margin = 0.018) {
+  if (!route || route.length < 2) return route ? [...route] : [];
+  const out = [route[0]];
+  // Returns waypoints from a (exclusive) to b (inclusive), or null when
+  // no walkable detour exists within the depth budget. Corners are
+  // tried cheapest-first, so the result is the shortest detour found.
+  const walk = (a, b, depth) => {
+    const wall = segmentCrossesWall(a, b, walls);
+    if (!wall) return [b];
+    if (depth > 8) return null;
+    const corners = [
+      { x: wall.x - margin, y: wall.y - margin },
+      { x: wall.x + wall.w + margin, y: wall.y - margin },
+      { x: wall.x + wall.w + margin, y: wall.y + wall.h + margin },
+      { x: wall.x - margin, y: wall.y + wall.h + margin },
+    ].map((p) => ({ x: clamp01(p.x), y: clamp01(p.y) }))
+      .filter((p) => Math.hypot(p.x - a.x, p.y - a.y) > 1e-9 && Math.hypot(p.x - b.x, p.y - b.y) > 1e-9)
+      .sort((p, q) => (Math.hypot(p.x - a.x, p.y - a.y) + Math.hypot(b.x - p.x, b.y - p.y))
+        - (Math.hypot(q.x - a.x, q.y - a.y) + Math.hypot(b.x - q.x, b.y - q.y)));
+    for (const via of corners) {
+      const left = walk(a, via, depth + 1);
+      if (!left) continue;
+      const right = walk(via, b, depth + 1);
+      if (right) return [...left, ...right];
+    }
+    return null;
+  };
+  for (let i = 1; i < route.length; i++) {
+    const leg = walk(route[i - 1], route[i], 0);
+    // Endpoint inside a wall cannot be detoured; keep it so validation
+    // flags the segment instead of silently moving the coach's point.
+    out.push(...(leg ?? [route[i]]));
+  }
+  return out;
+}
+
+/** Move a point out of any wall it sits inside, to the nearest edge. */
+export function pushOutOfWalls(point, walls = WALLS, margin = 0.015) {
+  let p = { ...point };
+  for (const w of walls) {
+    if (p.x > w.x - margin && p.x < w.x + w.w + margin && p.y > w.y - margin && p.y < w.y + w.h + margin) {
+      const exits = [
+        { x: w.x - margin, y: p.y }, { x: w.x + w.w + margin, y: p.y },
+        { x: p.x, y: w.y - margin }, { x: p.x, y: w.y + w.h + margin },
+      ].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+      p = exits[0];
+    }
+  }
+  return { x: clamp01(p.x), y: clamp01(p.y) };
+}
+
+/**
+ * Preset clear routes for a cluster: straight through the shadow vs a
+ * flank around it. Both are guaranteed walkable — endpoints are pushed
+ * out of walls and legs detour around them.
+ */
+export function presetRoutes(cluster) {
+  const clamp = (v) => Math.min(0.96, Math.max(0.04, v));
+  const pt = (along, side) => pushOutOfWalls({
+    x: clamp(cluster.x + cluster.aimX * along - cluster.aimY * side),
+    y: clamp(cluster.y + cluster.aimY * along + cluster.aimX * side),
+  });
+  return {
+    straight: detourRoute([pt(-0.22, 0), pt(0.3, 0)]),
+    flank: detourRoute([pt(-0.22, 0.05), pt(0, 0.36), pt(0.3, 0.2)]),
+  };
+}
+
+/**
  * Build the landing probability cone for one cast cluster.
  * Coordinates are normalized map space (0..1, y down). Aim is a unit vector.
  * Pitch (view.z) stretches range for thrown classes: aiming up throws farther.
@@ -91,30 +202,92 @@ export function sampleRoute(route, spacing = 0.008) {
   return { points, length };
 }
 
+/** Schematic site A centre (normalized map space) and mission terms. */
+export const SITE_A = { x: 0.88, y: 0.309 };
+export const MISSION = { riskThreshold: 25, reachRadius: 0.09 };
+
+/**
+ * Tactical round mission (coach objective, not a game score): reach
+ * site A with a walkable route whose risk stays under the threshold.
+ * Returns each condition separately so the panel can show progress.
+ */
+export function missionStatus(route, risk) {
+  const end = route && route.length ? route[route.length - 1] : null;
+  const reachesSite = Boolean(end)
+    && Math.hypot(end.x - SITE_A.x, end.y - SITE_A.y) <= MISSION.reachRadius;
+  const walkable = Boolean(risk) && risk.score !== null && !risk.crossesWall;
+  const underThreshold = Boolean(risk) && risk.score !== null && risk.score < MISSION.riskThreshold;
+  return {
+    reachesSite, walkable, underThreshold,
+    accomplished: reachesSite && walkable && underThreshold,
+    threshold: MISSION.riskThreshold,
+  };
+}
+
+/**
+ * Per-segment feedback: every leg of the route is judged on its own —
+ * wall crossing first (invalid), then cone exposure and closest
+ * approach to the inferred landing centre. Levels: wall / danger /
+ * caution / safe, each with a graded 0..100 segment score.
+ */
+export function analyzeSegments(route, cone) {
+  const segments = [];
+  if (!route || route.length < 2) return segments;
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i];
+    const { points, length } = sampleRoute([a, b]);
+    const inside = points.filter((p) => pointInPolygon(p, cone.points)).length;
+    const exposure = points.length ? inside / points.length : 0;
+    const closest = Math.min(...points.map((p) => Math.hypot(p.x - cone.center.x, p.y - cone.center.y)));
+    const heat = points.reduce((s, p) => {
+      const d = Math.hypot(p.x - cone.center.x, p.y - cone.center.y);
+      return s + Math.exp(-((d / 0.20) ** 2));
+    }, 0) / points.length;
+    const crossesWall = Boolean(segmentCrossesWall(a, b));
+    const score = Math.round(100 * clamp01(0.42 * Math.sqrt(exposure) + 0.38 * Math.pow(heat, 0.65)
+      + 0.20 * Math.pow(clamp01(1 - closest / 0.22), 1.5)));
+    const level = crossesWall ? 'wall'
+      : score >= 55 ? 'danger' : score >= 22 ? 'caution' : 'safe';
+    segments.push({ index: i, a, b, length, exposure, closest, heat, crossesWall, score, level });
+  }
+  return segments;
+}
+
 /**
  * Score a clear route against a landing cone.
- * Risk combines: share of route inside the cone (exposure), closest
- * approach to the inferred landing centre, and how much evidence
- * (cluster count) backs the inference. Returns 0..100 + factor breakdown.
+ * Graded, not binary: cone exposure enters as a square root, a
+ * Gaussian "heat" around the inferred landing centre rewards routes
+ * that merely skirt the shadow with middle scores, and proximity is
+ * softened. A route crossing a wall is invalid regardless of score —
+ * the verdict says so instead of ever calling it safe.
+ * Returns 0..100 + factor breakdown + per-segment analysis.
  */
 export function routeRisk(route, cone, cluster) {
   const { points, length } = sampleRoute(route);
   if (points.length < 2) {
-    return { score: null, verdict: 'Draw a route', exposure: 0, closest: null, length, factors: [] };
+    return { score: null, verdict: 'Draw a route', exposure: 0, closest: null, length, factors: [], segments: [], crossesWall: false };
   }
+  const segments = analyzeSegments(route, cone);
+  const crossesWall = segments.some((s) => s.crossesWall);
   const inside = points.filter((p) => pointInPolygon(p, cone.points)).length;
   const exposure = inside / points.length;
   const closest = Math.min(...points.map((p) => Math.hypot(p.x - cone.center.x, p.y - cone.center.y)));
+  const heat = points.reduce((s, p) => {
+    const d = Math.hypot(p.x - cone.center.x, p.y - cone.center.y);
+    return s + Math.exp(-((d / 0.20) ** 2));
+  }, 0) / points.length;
   const proximity = clamp01(1 - closest / 0.22);
   const evidence = clamp01(cluster.count / 20);
-  // Crossing the inferred landing centre is dangerous even on a long route,
-  // so proximity is squared and exposure is scaled before weighting.
-  const raw = 100 * (0.42 * Math.min(1, exposure * 2) + 0.48 * proximity * proximity + 0.10 * evidence * exposure);
+  const raw = 100 * (0.42 * Math.sqrt(exposure) + 0.36 * Math.pow(heat, 0.65)
+    + 0.14 * Math.pow(proximity, 1.5) + 0.08 * evidence * exposure);
   const score = Math.round(Math.min(100, raw));
-  const verdict = score >= 65 ? 'Likely caught' : score >= 38 ? 'Risky' : score >= 15 ? 'Cautious' : 'Probably safe';
+  const verdict = crossesWall ? 'Invalid — crosses a wall'
+    : score >= 65 ? 'Likely caught' : score >= 38 ? 'Risky' : score >= 15 ? 'Cautious' : 'Probably safe';
+  const wallSegs = segments.filter((s) => s.crossesWall).map((s) => s.index);
   return {
-    score, verdict, exposure, closest, length,
+    score, verdict, exposure, closest, length, segments, crossesWall,
     factors: [
+      ...(crossesWall ? [{ name: 'Wall check', value: `segment ${wallSegs.join(', ')} crosses a wall — route is not walkable` }] : []),
       { name: 'Route inside landing cone', value: `${Math.round(exposure * 100)}% of route` },
       { name: 'Closest approach to inferred landing', value: `${Math.round(closest * 120)} m (map units)` },
       { name: 'Evidence behind this shadow', value: `${cluster.count} similar casts in sample` },

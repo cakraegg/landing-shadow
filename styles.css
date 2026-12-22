@@ -25,4 +25,31 @@ td:first-child { color:var(--muted); padding-right:10px; }
 footer { max-width:1280px; margin:0 auto; padding:0 24px 26px; color:var(--muted); font-size:13px; line-height:1.55; }
 .cluster-dot { cursor:pointer; }
 .cluster-dot:hover circle.core { stroke:#fff; stroke-width:2.5; }
-</style>
+.objective { color:#cbd5e1; font-size:15.5px; line-height:1.55; max-width:860px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--cyan); border-radius:10px; padding:10px 14px; }
+.objective b { color:var(--cyan); }
+.wall { color:#e879f9; }
+.wall-warning { color:#f0abfc; font-size:14px; line-height:1.5; border:1px solid #86198f; border-radius:9px; padding:8px 10px; }
+.panel h3 { margin:14px 0 6px; font-size:15px; }
+.segments { list-style:none; margin:0; padding:0; font-size:14px; line-height:1.9; color:#cbd5e1; }
+.seg-dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:8px; }
+.seg-safe { background:#4ade80; } .seg-caution { background:#fbbf24; }
+.seg-danger { background:#f87171; } .seg-wall { background:#e879f9; }
+.mode-toggle { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.mode-toggle button { border:0; border-radius:0; }
+.mode-toggle button[aria-pressed="true"] { background:var(--cyan); color:#082f3a; font-weight:700; }
+.mode-status { color:var(--cyan); font-weight:600; }
+.legend { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:10px; font-size:13px; color:var(--muted); }
+.legend .sw { display:inline-block; width:14px; height:14px; border-radius:4px; margin-right:6px; vertical-align:-2px; }
+.legend .cone { background:rgba(74,222,128,.35); border:1px dashed #4ade80; }
+.legend .cluster { background:#4ade80; border-radius:50%; }
+.legend .cast { background:transparent; border:2px dashed #fff; border-radius:50%; }
+.legend .wall-sw { background:#16233d; border:1px solid #2b4170; }
+.legend .site { background:transparent; border:2px dashed #3b548c; border-radius:50%; }
+.mission-checks { list-style:none; margin:6px 0; padding:0; line-height:1.8; font-size:14.5px; }
+@keyframes cone-in { from { opacity:0; } }
+.cone-shape { animation: cone-in .45s ease-out; }
+@keyframes ring-pulse { 0%,100% { opacity:.95; } 50% { opacity:.35; } }
+.selected-ring { animation: ring-pulse 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cone-shape, .selected-ring { animation:none; }
+}

@@ -10,11 +10,17 @@
 <header>
   <h1>Landing Shadow</h1>
   <p class="tagline">GRID tells you where utility was <b>cast</b>. We show you where it <b>probably landed</b> — and whether your clear route survives it.</p>
+  <p class="objective"><b>Round objective:</b> clear the site — pick a cast cluster, read its landing shadow, then draw a clear route that survives the inferred landing zone without crossing a wall. This is a tactical coach prototype, not a score game: there is no timer and no points, only route quality.</p>
 </header>
 
 <main>
   <section class="map-card">
     <div class="toolbar">
+      <div class="mode-toggle" role="group" aria-label="Interaction mode">
+        <button id="modeSelect" type="button" aria-pressed="true">Select cluster</button>
+        <button id="modeDraw" type="button" aria-pressed="false">Draw route</button>
+      </div>
+      <span id="modeStatus" class="mode-status">Mode: select a cast cluster</span>
       <label>Ability class
         <select id="classFilter">
           <option value="all">All classes</option>
@@ -30,7 +36,18 @@
       <button id="clearRoute" type="button">Clear route</button>
     </div>
     <svg id="map" viewBox="0 0 1000 760" role="img" aria-label="Schematic map with cast clusters, landing probability cone, and your clear route"></svg>
-    <p class="hint">Click a glowing cast cluster to see its landing shadow. Then click on the map to draw your clear route, point by point. Schematic original map — not a game asset, not to scale.</p>
+    <p class="hint">Two modes, no click conflicts: <b>Select cluster</b> picks a cast cluster (it always renders on top); <b>Draw route</b> adds route points. Each segment is judged on its own; a segment crossing a wall is flagged invalid. Schematic original map — not a game asset, not to scale.</p>
+    <div class="legend" aria-label="Map legend">
+      <span><i class="sw cone"></i>Landing probability cone</span>
+      <span><i class="sw cluster"></i>Cast cluster (size = cast count)</span>
+      <span><i class="sw cast"></i>Selected cluster / cast point</span>
+      <span><i class="sw wall-sw"></i>Wall (route must not cross)</span>
+      <span><i class="sw seg-safe"></i>Segment safe</span>
+      <span><i class="sw seg-caution"></i>Segment caution</span>
+      <span><i class="sw seg-danger"></i>Segment danger</span>
+      <span><i class="sw seg-wall"></i>Segment crosses wall</span>
+      <span><i class="sw site"></i>Site A (mission target)</span>
+    </div>
   </section>
 
   <aside>
@@ -42,13 +59,28 @@
       <h2>Route risk</h2>
       <div id="riskBody">Draw a route across the map.</div>
     </section>
+    <section class="panel" id="missionPanel">
+      <h2>Round mission</h2>
+      <div id="missionBody">Draw a route to site A.</div>
+    </section>
+    <section class="panel">
+      <h2>How the score works</h2>
+      <ul>
+        <li><b>42%</b> — cone exposure: share of the route inside the landing cone, square-rooted so partial exposure still counts.</li>
+        <li><b>36%</b> — landing heat: a Gaussian falloff around the inferred landing centre; skirting the shadow earns a middle score, not zero.</li>
+        <li><b>14%</b> — closest approach to the inferred landing centre (softened curve).</li>
+        <li><b>8%</b> — evidence: cluster cast count, counted only when the route is actually exposed.</li>
+        <li><b>Wall rule:</b> any segment crossing a wall makes the route invalid, whatever the number says. Uncertainty widens the cone via the slider, which raises exposure.</li>
+      </ul>
+    </section>
     <section class="panel">
       <h2>Methodology</h2>
       <ul>
         <li><b>Known:</b> cast position (3D), aim direction, caster velocity, ability, timing — from GRID feed + ability supplement.</li>
         <li><b>Unknown:</b> landing location. No feed records it.</li>
         <li><b>Inference:</b> per-class throw/placement prior (range + cone angle), stretched by aim pitch. Rendered as a probability cone with explicit uncertainty — never a fake exact point.</li>
-        <li><b>Route score:</b> share of route inside the cone, closest approach to inferred landing centre, and evidence count behind the cluster.</li>
+        <li><b>Route score:</b> graded, not binary — share of route inside the cone, a heat falloff around the inferred landing centre, closest approach, and evidence count. Every segment is also judged individually (safe / caution / danger).</li>
+        <li><b>Wall check:</b> schematic blocks are explicit geometry; a manual segment crossing one is flagged invalid and never scored as safe. Preset routes detour around walls automatically.</li>
         <li><b>Validation path:</b> repeated casts cluster tightly; damage events in GRID can later fit per-ability throw models. This MVP does not claim ground-truth accuracy.</li>
       </ul>
       <p id="sampleNote" class="note"></p>

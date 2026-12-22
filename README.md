@@ -34,10 +34,28 @@ node --test logic.test.js
   half-angle, stretched by aim pitch) and renders a probability cone with
   visible uncertainty — never a claimed exact landing point.
 - Casts are aggregated into anonymized clusters (class + spatial bin). The
-  coach picks a cluster, sees its landing shadow, draws a clear route, and
-  gets a 0–100 risk score with a factor breakdown: route exposure inside
-  the cone, closest approach to the inferred landing centre, and evidence
-  count behind the cluster.
+  round objective is stated on the page: clear the site with a route that
+  survives the inferred landing zone. This is a tactical coach prototype,
+  not a score game — no timer, no points, only route quality.
+- The coach picks a cluster (the selected cluster always renders on top,
+  so overlapping neighbours never hide it), sees its landing shadow, draws
+  a clear route, and gets a graded 0–100 risk score — cone exposure, a
+  heat falloff around the inferred landing centre, closest approach, and
+  evidence count — plus per-segment feedback (safe / caution / danger).
+- Schematic map blocks are explicit wall geometry: a manual segment
+  crossing a wall is flagged invalid and never scored as safe, while the
+  straight/flank preset routes detour around walls automatically. On the
+  largest cluster the straight preset scores 45 (Risky) against the
+  flank's 5 (Probably safe).
+- Interaction is split into explicit **Select cluster** / **Draw route**
+  modes so clicks never conflict; a map legend explains cone, clusters,
+  walls, segment levels, and the site target. The page also states the
+  score formula (42% cone exposure, 36% landing heat, 14% closest
+  approach, 8% evidence, wall rule overrides) and a tactical round
+  mission: reach site A walkable with risk under 25, tracked live as a
+  checklist. Subtle cone/ring animation respects
+  `prefers-reduced-motion`; there is deliberately no sound in a coach
+  analysis tool.
 
 ## Data & license
 

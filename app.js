@@ -1,5 +1,5 @@
 import { CLUSTERS, SAMPLE } from './data.js';
-import { CLASS_MODELS, landingCone, routeRisk } from './logic.js';
+import { CLASS_MODELS, WALLS, landingCone, routeRisk, presetRoutes, missionStatus } from './logic.js';
 
 const W = 1000, H = 760;
 const svg = document.getElementById('map');
@@ -10,6 +10,7 @@ let selected = CLUSTERS[0];
 let route = [];
 let uncertainty = 1;
 let classFilter = 'all';
+let mode = 'select'; // 'select' picks clusters, 'draw' adds route points — never both
 
 const el = (tag, attrs = {}, text) => {
   const n = document.createElementNS(NS, tag);
@@ -31,8 +32,9 @@ function drawMap() {
   ];
   for (const d of lanes) svg.append(el('path', { d, fill: 'none', stroke: '#1d2c4d', 'stroke-width': 74, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
   for (const d of lanes) svg.append(el('path', { d, fill: 'none', stroke: '#2b4170', 'stroke-width': 2, 'stroke-dasharray': '10 12' }));
-  const blocks = [[180,300,120,64],[620,120,150,70],[250,540,140,60],[640,500,120,84],[430,300,90,90]];
-  for (const [x,y,w,h] of blocks) svg.append(el('rect', { x, y, width: w, height: h, rx: 10, fill: '#16233d', stroke: '#2b4170' }));
+  for (const wall of WALLS) {
+    svg.append(el('rect', { x: X(wall.x), y: Y(wall.y), width: wall.w * W, height: wall.h * H, rx: 10, fill: '#16233d', stroke: '#2b4170' }));
+  }
   for (const [x,y,label] of [[880,235,'SITE A'],[880,605,'SITE B'],[105,650,'SPAWN']]) {
     svg.append(el('circle', { cx: x, cy: y, r: 34, fill: 'none', stroke: '#3b548c', 'stroke-width': 2, 'stroke-dasharray': '6 7' }));
     svg.append(el('text', { x: x - 30, y: y + 5, fill: '#7d93bd', 'font-size': 17, 'font-weight': 700 }, label));
@@ -42,7 +44,7 @@ function drawMap() {
 function drawCone() {
   const cone = landingCone(selected, uncertainty);
   const pts = cone.points.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ');
-  svg.append(el('polygon', { points: pts, fill: COLORS[selected.cls], opacity: 0.28, stroke: COLORS[selected.cls], 'stroke-width': 2, 'stroke-dasharray': '9 7' }));
+  svg.append(el('polygon', { class: 'cone-shape', points: pts, fill: COLORS[selected.cls], opacity: 0.28, stroke: COLORS[selected.cls], 'stroke-width': 2, 'stroke-dasharray': '9 7' }));
   svg.append(el('ellipse', { cx: X(cone.center.x), cy: Y(cone.center.y), rx: 46, ry: 32, fill: 'none', stroke: COLORS[selected.cls], 'stroke-width': 2.5 }));
   svg.append(el('text', { x: X(cone.center.x) - 58, y: Y(cone.center.y) - 44, fill: COLORS[selected.cls], 'font-size': 17, 'font-weight': 800 }, 'LANDING ZONE?'));
   // aim arrow
@@ -55,28 +57,52 @@ function drawCone() {
 }
 
 function drawClusters() {
-  for (const c of CLUSTERS) {
-    if (classFilter !== 'all' && c.cls !== classFilter) continue;
+  const visible = CLUSTERS.filter((c) => classFilter === 'all' || c.cls === classFilter);
+  const ordered = [...visible.filter((c) => c !== selected).sort((a, b) => a.count - b.count),
+    ...(visible.includes(selected) ? [selected] : [])];
+  for (const c of ordered) {
+    const isSel = c === selected;
     const g = el('g', { class: 'cluster-dot' });
     const r = 7 + Math.min(13, c.count * 0.55);
-    g.append(el('circle', { cx: X(c.x), cy: Y(c.y), r: r + 9, fill: COLORS[c.cls], opacity: c === selected ? 0.35 : 0.14 }));
-    g.append(el('circle', { class: 'core', cx: X(c.x), cy: Y(c.y), r, fill: COLORS[c.cls], stroke: c === selected ? '#fff' : '#0b1220', 'stroke-width': c === selected ? 3 : 1.5 }));
-    g.append(el('text', { x: X(c.x) - 6, y: Y(c.y) + 5, fill: '#0b1220', 'font-size': 13, 'font-weight': 800 }, String(c.count)));
-    g.addEventListener('click', (ev) => { ev.stopPropagation(); selected = c; render(); });
+    const title = el('title', {}, `${c.id} — ${CLASS_MODELS[c.cls].label}, ${c.count} casts`);
+    g.append(title);
+    g.append(el('circle', { cx: X(c.x), cy: Y(c.y), r: r + 9, fill: COLORS[c.cls], opacity: isSel ? 0.35 : 0.14 }));
+    g.append(el('circle', { class: 'core', cx: X(c.x), cy: Y(c.y), r, fill: COLORS[c.cls], stroke: isSel ? '#fff' : '#0b1220', 'stroke-width': isSel ? 3.5 : 1.5 }));
+    if (isSel) {
+      g.append(el('circle', { class: 'selected-ring', cx: X(c.x), cy: Y(c.y), r: r + 16, fill: 'none', stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '5 5', opacity: 0.9 }));
+    }
+    g.append(el('text', {
+      x: X(c.x), y: Y(c.y) + 5, 'text-anchor': 'middle', fill: '#0b1220',
+      'font-size': isSel ? 15 : 13, 'font-weight': 800,
+      stroke: isSel ? '#fff' : 'none', 'stroke-width': isSel ? 3 : 0, 'paint-order': 'stroke',
+    }, String(c.count)));
+    g.addEventListener('click', (ev) => { ev.stopPropagation(); if (mode !== 'select') return; selected = c; setMode('draw'); render(); });
     svg.append(g);
   }
 }
 
+const SEGMENT_COLORS = { safe: '#4ade80', caution: '#fbbf24', danger: '#f87171', wall: '#e879f9' };
+
 function drawRoute(risk) {
   if (route.length === 0) return;
-  const color = risk.score === null ? '#fbbf24' : risk.score >= 65 ? '#f87171' : risk.score >= 38 ? '#fbbf24' : '#4ade80';
-  if (route.length > 1) {
-    svg.append(el('polyline', {
-      points: route.map((p) => `${X(p.x)},${Y(p.y)}`).join(' '),
-      fill: 'none', stroke: color, 'stroke-width': 5, 'stroke-dasharray': '13 9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-    }));
+  if (route.length > 1 && risk.segments.length) {
+    for (const seg of risk.segments) {
+      svg.append(el('line', {
+        x1: X(seg.a.x), y1: Y(seg.a.y), x2: X(seg.b.x), y2: Y(seg.b.y),
+        stroke: SEGMENT_COLORS[seg.level], 'stroke-width': seg.level === 'wall' ? 7 : 5,
+        'stroke-dasharray': seg.level === 'wall' ? '4 7' : '13 9',
+        'stroke-linecap': 'round',
+      }));
+      if (seg.level === 'wall') {
+        const mx = X((seg.a.x + seg.b.x) / 2), my = Y((seg.a.y + seg.b.y) / 2);
+        for (const [dx1, dy1, dx2, dy2] of [[-11, -11, 11, 11], [-11, 11, 11, -11]]) {
+          svg.append(el('line', { x1: mx + dx1, y1: my + dy1, x2: mx + dx2, y2: my + dy2, stroke: '#e879f9', 'stroke-width': 4.5, 'stroke-linecap': 'round' }));
+        }
+        svg.append(el('text', { x: mx + 16, y: my - 12, fill: '#f0abfc', 'font-size': 16, 'font-weight': 800 }, 'WALL'));
+      }
+    }
   }
-  for (const p of route) svg.append(el('circle', { cx: X(p.x), cy: Y(p.y), r: 7, fill: color, stroke: '#0b1220', 'stroke-width': 2 }));
+  for (const p of route) svg.append(el('circle', { cx: X(p.x), cy: Y(p.y), r: 7, fill: '#f8fafc', stroke: '#0b1220', 'stroke-width': 2 }));
 }
 
 function renderPanels(cone, risk) {
@@ -88,16 +114,30 @@ function renderPanels(cone, risk) {
       <tr><td>Inferred range</td><td>${Math.round(cone.range * 120)} m along aim, pitch-adjusted</td></tr>
       <tr><td>Uncertainty</td><td>±${Math.round(cone.halfAngleDeg)}° probability cone</td></tr>
     </table>`;
+  const mission = missionStatus(route, risk);
+  const check = (ok, label) => `<li>${ok ? '✓' : '○'} ${label}</li>`;
+  document.getElementById('missionBody').innerHTML = `
+    <p>Reach <b>site A</b> with a walkable route scoring under <b>${mission.threshold}</b>.</p>
+    <ul class="mission-checks">
+      ${check(mission.reachesSite, 'Route ends at site A')}
+      ${check(mission.walkable, 'Route crosses no wall')}
+      ${check(mission.underThreshold, `Risk under ${mission.threshold}`)}
+    </ul>
+    <p class="verdict ${mission.accomplished ? 'safe' : 'cautious'}">${mission.accomplished ? 'Mission accomplished' : 'Mission not yet accomplished'}</p>`;
   const body = document.getElementById('riskBody');
   if (risk.score === null) {
     body.innerHTML = 'Click on the map to draw your clear route, point by point — or use a preset.';
     return;
   }
-  const cls = risk.score >= 65 ? 'caught' : risk.score >= 38 ? 'risky' : risk.score >= 15 ? 'cautious' : 'safe';
+  const cls = risk.crossesWall ? 'wall' : risk.score >= 65 ? 'caught' : risk.score >= 38 ? 'risky' : risk.score >= 15 ? 'cautious' : 'safe';
+  const levelLabel = { safe: 'Safe', caution: 'Caution', danger: 'Danger', wall: 'Crosses wall' };
   body.innerHTML = `
     <div class="score ${cls}">${risk.score}<span style="font-size:22px;color:var(--muted)">/100</span></div>
     <div class="verdict ${cls}">${risk.verdict}</div>
-    <table>${risk.factors.map((f) => `<tr><td>${f.name}</td><td>${f.value}</td></tr>`).join('')}</table>`;
+    ${risk.crossesWall ? '<p class="wall-warning">This route is not walkable: a segment crosses a wall. Move the flagged point — the score never calls a wall-crossing route safe.</p>' : ''}
+    <table>${risk.factors.map((f) => `<tr><td>${f.name}</td><td>${f.value}</td></tr>`).join('')}</table>
+    <h3>Per segment</h3>
+    <ul class="segments">${risk.segments.map((seg) => `<li><span class="seg-dot seg-${seg.level}"></span>Segment ${seg.index}: <b>${levelLabel[seg.level]}</b> — ${Math.round(seg.exposure * 100)}% in cone, closest ${Math.round(seg.closest * 120)} m</li>`).join('')}</ul>`;
 }
 
 function render() {
@@ -110,7 +150,19 @@ function render() {
   renderPanels(cone, risk);
 }
 
+function setMode(next) {
+  mode = next;
+  document.getElementById('modeSelect').setAttribute('aria-pressed', String(mode === 'select'));
+  document.getElementById('modeDraw').setAttribute('aria-pressed', String(mode === 'draw'));
+  document.getElementById('modeStatus').textContent = mode === 'select'
+    ? 'Mode: select a cast cluster' : 'Mode: draw your clear route';
+  svg.style.cursor = mode === 'draw' ? 'crosshair' : 'pointer';
+}
+document.getElementById('modeSelect').addEventListener('click', () => setMode('select'));
+document.getElementById('modeDraw').addEventListener('click', () => setMode('draw'));
+
 svg.addEventListener('click', (ev) => {
+  if (mode !== 'draw') return;
   const rect = svg.getBoundingClientRect();
   route.push({ x: (ev.clientX - rect.left) / rect.width, y: (ev.clientY - rect.top) / rect.height });
   render();
@@ -137,19 +189,11 @@ unc.addEventListener('input', () => {
 });
 
 document.getElementById('presetStraight').addEventListener('click', () => {
-  route = [
-    { x: Math.max(0.04, selected.x - selected.aimX * 0.22), y: Math.min(0.96, Math.max(0.04, selected.y - selected.aimY * 0.22)) },
-    { x: Math.min(0.96, Math.max(0.04, selected.x + selected.aimX * 0.3)), y: Math.min(0.96, Math.max(0.04, selected.y + selected.aimY * 0.3)) },
-  ];
+  route = presetRoutes(selected).straight;
   render();
 });
 document.getElementById('presetFlank').addEventListener('click', () => {
-  const px = -selected.aimY, py = selected.aimX;
-  route = [
-    { x: Math.max(0.04, selected.x - selected.aimX * 0.22 + px * 0.05), y: Math.min(0.96, Math.max(0.04, selected.y - selected.aimY * 0.22 + py * 0.05)) },
-    { x: Math.min(0.96, Math.max(0.04, selected.x + px * 0.36)), y: Math.min(0.96, Math.max(0.04, selected.y + py * 0.36)) },
-    { x: Math.min(0.96, Math.max(0.04, selected.x + selected.aimX * 0.3 + px * 0.2)), y: Math.min(0.96, Math.max(0.04, selected.y + selected.aimY * 0.3 + py * 0.2)) },
-  ];
+  route = presetRoutes(selected).flank;
   render();
 });
 document.getElementById('undoRoute').addEventListener('click', () => { route.pop(); render(); });
