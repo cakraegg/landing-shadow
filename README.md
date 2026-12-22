@@ -50,11 +50,11 @@ repository.
 
 This demo therefore bundles **no raw GRID records** — no player names, team
 names, timestamps, or map assets. `data.js` contains only aggregated,
-anonymized cast-cluster statistics (36 clusters representing 325 casts,
-derived from 522 classified casts in one sample series) as a small excerpt
-to demonstrate the project. The full build should aggregate across series
-and load GRID data from the official starter repository rather than
-bundling it.
+anonymized cast-cluster statistics (48 clusters representing 733 casts,
+derived from 2,905 classified casts across 5 sampled series, 4,001 casts
+in total) as a small excerpt to demonstrate the project. The full build
+should aggregate across more series and load GRID data from the official
+starter repository rather than bundling it.
 
 The map is an original schematic, not a recreation of any game map. No
 Riot, Cloud9, or JetBrains logos or assets are used. VALORANT is a
@@ -63,7 +63,7 @@ is not affiliated with or endorsed by Riot Games, Cloud9, or JetBrains.
 
 ## Status / honesty box
 
-- Prototype MVP: one sample series aggregated; class priors are hand-set
+- Prototype MVP: five sampled series aggregated; class priors are hand-set
   starting points, not fitted throw models yet.
 - No ground-truth landing data exists to claim accuracy against; validation
   path is cluster consistency plus fitting per-ability models to GRID

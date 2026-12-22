@@ -156,6 +156,6 @@ document.getElementById('undoRoute').addEventListener('click', () => { route.pop
 document.getElementById('clearRoute').addEventListener('click', () => { route = []; render(); });
 
 document.getElementById('sampleNote').textContent =
-  `Demo sample: ${SAMPLE.clustersRepresented} casts represented as ${CLUSTERS.length} anonymized clusters, aggregated from ${SAMPLE.usableCasts} classified casts in one GRID series. Full build will aggregate across series and load GRID data from the official starter repository instead of bundling it.`;
+  `Demo sample: ${SAMPLE.clustersRepresented} casts represented as ${CLUSTERS.length} anonymized clusters, aggregated from ${SAMPLE.usableCasts} classified casts across ${SAMPLE.series} GRID series (${SAMPLE.totalCasts} casts sampled). Full build will aggregate across more series and load GRID data from the official starter repository instead of bundling it.`;
 
 render();
