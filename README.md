@@ -111,8 +111,12 @@ is not affiliated with or endorsed by Riot Games, Cloud9, or JetBrains.
 - No ground-truth landing data exists to claim accuracy against; validation
   path is cluster consistency plus fitting per-ability models to GRID
   damage events.
-- JetBrains tool pass still to come (participant code pending); no claim of
-  JetBrains usage is made yet.
+- JetBrains tooling: developed with a Junie CLI pass (JetBrains AI) on
+  23 Dec 2026 — Junie added edge-case tests for the geometry/path helpers
+  (22 → 27 tests), surfaced a wall-intersection bug where a route merely
+  grazing a wall corner was flagged as crossing, and fixed it with strict
+  interior interval clipping plus regression tests. All 27 tests pass
+  (`node --test logic.test.js`). No WebStorm/Air usage is claimed.
 - Public repository and GitHub Pages demo are live; Devpost project page,
   demo video, and final submission are still to come.
 

@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { landingCone, pointInPolygon, sampleRoute, routeRisk, analyzeSegments, segmentCrossesWall, segmentIntersectsRect, detourRoute, presetRoutes, missionStatus, resolveMapClick, filterSelection, segmentWalkable, pointWalkable, SPAWN, SITE_A, WALLS, CLASS_MODELS, LEVELS, MAP_BOUNDS } from './logic.js';
 import { CLUSTERS, SAMPLE } from './data.js';
+
+// Expose the private helpers in memory without changing the application's exports.
+const logicSource = await readFile(new URL('./logic.js', import.meta.url), 'utf8');
+const helpersUrl = `data:text/javascript;base64,${Buffer.from(`${logicSource}\nexport { segmentsIntersect, pointInRect, shortestPath };`).toString('base64')}`;
+const { segmentsIntersect, pointInRect, shortestPath } = await import(helpersUrl);
 
 const trap = { id: 't', cls: 'trap', count: 12, x: 0.3, y: 0.5, aimX: 1, aimY: 0, pitch: 0, spreadM: 3, side: 'defender' };
 
@@ -72,6 +78,63 @@ test('segment vs wall intersection', () => {
   assert.equal(segmentIntersectsRect({x:0.70,y:0.20},{x:0.90,y:0.20}, wall), true); // endpoint inside
   assert.ok(segmentCrossesWall({x:0.60,y:0.20},{x:0.80,y:0.20}));
   assert.equal(segmentCrossesWall({x:0.05,y:0.05},{x:0.20,y:0.05}), null);
+});
+
+test('segment intersects a rectangle only when it reaches the interior', () => {
+  const rect = { x: 1, y: 0, w: 1, h: 1 };
+  const cases = [
+    [{x:0,y:0}, {x:1,y:0}, false], // endpoint touches a corner
+    [{x:0,y:1}, {x:2,y:-1}, false], // grazes a corner in the middle
+    [{x:0,y:0}, {x:3,y:0}, false], // runs along an edge
+    [{x:1,y:-1}, {x:1,y:2}, false], // runs along a vertical edge
+    [{x:1,y:0}, {x:2,y:1}, true], // corner-to-corner through the interior
+    [{x:0,y:-1}, {x:3,y:2}, true], // enters a corner and exits the opposite corner
+    [{x:1,y:0}, {x:3,y:0.5}, true], // enters a corner and exits the opposite side
+    [{x:1.5,y:0.5}, {x:3,y:0.5}, true], // endpoint inside
+    [{x:1.5,y:0.5}, {x:1.5,y:0.5}, true], // stationary inside
+    [{x:1,y:0.5}, {x:1,y:0.5}, false], // stationary on the boundary
+  ];
+  for (const [a, b, expected] of cases) {
+    assert.equal(segmentIntersectsRect(a, b, rect), expected, `${JSON.stringify(a)} to ${JSON.stringify(b)}`);
+    assert.equal(segmentIntersectsRect(b, a, rect), expected, `${JSON.stringify(b)} to ${JSON.stringify(a)}`);
+  }
+  assert.equal(segmentIntersectsRect({x:0,y:0.5}, {x:3,y:0.5}, { ...rect, w: 0 }), false);
+  assert.equal(segmentIntersectsRect({x:1.5,y:-1}, {x:1.5,y:2}, { ...rect, h: 0 }), false);
+});
+
+test('segmentsIntersect handles parallel and crossing segments', () => {
+  assert.equal(segmentsIntersect({x:0,y:0}, {x:2,y:0}, {x:0,y:1}, {x:2,y:1}), false);
+  assert.equal(segmentsIntersect({x:0,y:0}, {x:2,y:2}, {x:0,y:2}, {x:2,y:0}), true);
+  assert.equal(segmentsIntersect({x:2,y:2}, {x:0,y:0}, {x:2,y:0}, {x:0,y:2}), true);
+});
+
+test('segmentsIntersect includes non-collinear shared endpoints but excludes collinear overlaps', () => {
+  assert.equal(segmentsIntersect({x:0,y:0}, {x:1,y:0}, {x:1,y:0}, {x:1,y:1}), true);
+  assert.equal(segmentsIntersect({x:0,y:0}, {x:2,y:0}, {x:1,y:0}, {x:3,y:0}), false);
+  assert.equal(segmentsIntersect({x:0,y:0}, {x:1,y:0}, {x:2,y:0}, {x:3,y:0}), false);
+});
+
+test('pointInRect excludes borders and points just outside', () => {
+  const rect = { x: 1, y: 2, w: 4, h: 6 };
+  assert.equal(pointInRect({x:3,y:5}, rect), true);
+  for (const point of [
+    {x:1,y:5}, {x:5,y:5}, {x:3,y:2}, {x:3,y:8}, {x:1,y:2},
+    {x:1-1e-9,y:5}, {x:5+1e-9,y:5}, {x:3,y:2-1e-9}, {x:3,y:8+1e-9},
+  ]) assert.equal(pointInRect(point, rect), false, JSON.stringify(point));
+});
+
+test('shortestPath returns null for an unreachable target and an empty path for the start', () => {
+  const start = { x: 0, y: 0 }, middle = { x: 1, y: 0 }, goal = { x: 2, y: 0 };
+  const key = (point) => `${point.x},${point.y}`;
+  const graph = { key, edges: new Map([
+    [key(start), [{ to: key(middle), route: [start, middle], length: 1 }]],
+    [key(middle), []],
+    [key(goal), []],
+  ]) };
+  const edgeCost = (edge) => edge.length;
+  assert.deepEqual(shortestPath(graph, start, middle, edgeCost), [start, middle]);
+  assert.equal(shortestPath(graph, start, goal, edgeCost), null);
+  assert.deepEqual(shortestPath(graph, start, { ...start }, edgeCost), []);
 });
 
 test('wall-crossing route is invalid, never safe', () => {

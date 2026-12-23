@@ -106,11 +106,22 @@ function segmentsIntersect(a, b, c, d) {
 /** True when segment a-b passes through the interior of a wall rectangle. */
 export function segmentIntersectsRect(a, b, r) {
   if (pointInRect(a, r) || pointInRect(b, r)) return true;
-  const corners = [
-    { x: r.x, y: r.y }, { x: r.x + r.w, y: r.y },
-    { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h },
-  ];
-  return corners.some((c, i) => segmentsIntersect(a, b, c, corners[(i + 1) % 4]));
+  let start = 0, end = 1;
+  for (const [origin, delta, min, max] of [
+    [a.x, b.x - a.x, r.x, r.x + r.w],
+    [a.y, b.y - a.y, r.y, r.y + r.h],
+  ]) {
+    if (min >= max) return false;
+    if (delta === 0) {
+      if (origin <= min || origin >= max) return false;
+    } else {
+      const t1 = (min - origin) / delta, t2 = (max - origin) / delta;
+      start = Math.max(start, Math.min(t1, t2));
+      end = Math.min(end, Math.max(t1, t2));
+      if (start >= end) return false;
+    }
+  }
+  return true;
 }
 
 /** First wall a segment crosses, or null when the segment is walkable. */
